@@ -1,0 +1,15 @@
+def reverse_string(word):
+    # write your code here
+    return word[::-1]
+
+
+# ===== DO NOT MODIFY BELOW =====
+import sys
+
+def __runner():
+    word = sys.stdin.read().strip()
+
+    print(reverse_string(word))
+
+if __name__ == "__main__":
+    __runner()

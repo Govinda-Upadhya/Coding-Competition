@@ -1,0 +1,30 @@
+function isPrime(n) {
+    // write your code here
+
+    if (n <= 1) {
+        return "Not Prime";
+    }
+
+    for (let i = 2; i < n; i++) {
+        if (n % i === 0) {
+            return "Not Prime";
+        }
+    }
+
+    return "Prime";
+}
+
+// ===== DO NOT MODIFY BELOW =====
+const fs = require('fs');
+
+function __runner() {
+    const input = fs.readFileSync(0, 'utf8').trim();
+
+    const n = parseInt(input);
+
+    console.log(isPrime(n));
+}
+
+if (require.main === module) {
+    __runner();
+}

@@ -1,0 +1,14 @@
+def is_palindrome(word):
+    # write your code here
+    return word == word[::-1]
+
+
+# ===== DO NOT MODIFY BELOW =====
+import sys
+
+def __runner():
+    data = sys.stdin.read().strip()
+    print("true" if is_palindrome(data) else "false")
+
+if __name__ == "__main__":
+    __runner()

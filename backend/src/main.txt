@@ -1,0 +1,154 @@
+import { prisma } from './db';
+import { createServer } from 'http';
+import { Server } from 'socket.io';
+import e from 'express';
+import cors from 'cors';
+import { type Request, type Response } from 'express';
+import { adminRouter } from './routes/admin/adminRoutes';
+import cookieParser from 'cookie-parser';
+import { participantRouter } from './routes/participant/participantRoutes';
+import { verifyJWT } from './socketauth';
+import { connectRedis } from './redisconnect';
+import { createClient } from 'redis';
+import { da } from 'zod/locales';
+
+const app = e();
+const httpServer = createServer(app);
+
+connectRedis();
+
+const redis = createClient();
+await redis.connect();
+
+const RESULT_STREAM = 'results';
+const GROUP = 'backend-group';
+const CONSUMER = 'backend-1';
+
+try {
+  await redis.xGroupCreate(RESULT_STREAM, GROUP, '0', { MKSTREAM: true });
+} catch (err: any) {
+  if (!err.message.includes('BUSYGROUP')) {
+    console.error(err);
+  }
+}
+
+const io = new Server(httpServer, {
+  cors: {
+    origin: ['http://localhost:5173'],
+    methods: ['GET', 'POST'],
+  },
+});
+
+io.use((socket, next) => {
+  const token = socket.handshake.auth?.token;
+
+  if (!token) {
+    return next(new Error('No token'));
+  }
+
+  try {
+    const payload = verifyJWT(token);
+    socket.data.participantId = payload.participantId;
+    next();
+  } catch (err) {
+    next(new Error('Unauthorized'));
+  }
+});
+
+io.on('connection', (socket) => {
+  const participantId = socket.data.participantId;
+
+  // ✅ Each user joins their own room
+  socket.join(participantId);
+
+  console.log(`Participant  from websocket ${participantId} connected`);
+
+  // Optional: competition room
+  socket.on('join_competition', (competitionId: string) => {
+    socket.join(competitionId);
+    console.log(
+      `Participant ${participantId} joined competition ${competitionId}`,
+    );
+  });
+});
+
+async function listenForResults() {
+  console.log('👂 Listening for execution results...');
+
+  while (true) {
+    try {
+      const res = await redis.xReadGroup(
+        GROUP,
+        CONSUMER,
+        [{ key: RESULT_STREAM, id: '>' }],
+        { COUNT: 1, BLOCK: 5000 },
+      );
+
+      if (!res) continue;
+
+      for (const stream of res) {
+        for (const message of stream.messages) {
+          const { id, message: data } = message;
+          const executionId = data.executionId;
+          const test = data.test;
+
+          if (executionId) {
+            // ✅ Send result to correct user
+            if (test == 'true') {
+              console.log('test is true');
+              const dbdata = await prisma.evaluateCode.findFirst({
+                where: {
+                  id: executionId,
+                },
+              });
+              const participantId = dbdata!.userId;
+
+              const result = data.result;
+              const status = data.status;
+              io.to(participantId).emit('test-result', {
+                executionId,
+                result,
+                status,
+              });
+            } else {
+              const dbdata = await prisma.executeCode.findFirst({
+                where: {
+                  id: executionId,
+                },
+              });
+              const participantId = dbdata!.userId;
+
+              const output = dbdata!.output;
+              console.log('participant id', participantId);
+              io.to(participantId).emit('execution-result', {
+                executionId,
+                output,
+              });
+            }
+          } else {
+            console.warn('⚠️ Missing participantId in result');
+          }
+
+          // ✅ acknowledge message
+          await redis.xAck(RESULT_STREAM, GROUP, id);
+        }
+      }
+    } catch (err) {
+      console.error('❌ Result listener error:', err);
+    }
+  }
+}
+
+app.use(cors({ origin: ['http://localhost:5173'], credentials: true }));
+app.use(e.json());
+app.use(cookieParser());
+
+app.use('/admin', adminRouter);
+app.use('/participant', participantRouter);
+
+httpServer.listen(3000, () => {
+  console.log('🚀 Server running on port 3000');
+});
+
+// 🔥 Start listener AFTER server init
+listenForResults();

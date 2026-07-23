@@ -1,0 +1,130 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Admin{
+  id String @id @default(uuid())
+  username String 
+  password String? 
+  email String @unique
+  googleId String?
+  profile String? @default("https://static.vecteezy.com/system/resources/thumbnails/020/765/399/small/default-profile-account-unknown-icon-black-silhouette-free-vector.jpg")
+  created_at DateTime @default(now())
+
+  competition Competition[]
+}
+
+enum CompetitionType{
+  DSA
+  DEV
+}
+model Competition{
+  id String @id @default(uuid())
+  title String
+  type CompetitionType @default(DSA)
+  startTime DateTime
+  endTime DateTime
+  created_at DateTime @default(now())
+  creator String 
+
+  admin Admin @relation(fields: [creator],references: [id])
+  rounds Round[]
+}
+
+model Round{
+  id String @id @default(uuid())
+  title String
+  description String 
+  pictures String[]
+  time String 
+  created_at DateTime @default(now()) 
+  competitonId String
+
+  competition Competition @relation(fields: [competitonId],references: [id])
+  tests Test[]
+  sample SampleCode[]
+
+}
+model SampleCode{
+  id String @id @default(uuid())
+  title String
+  code String
+  roundId String
+
+  round Round @relation(fields: [roundId],references: [id])
+}
+model Test{
+  id String @id @default(uuid())
+  input String
+  output String
+  roundId String
+
+  round Round @relation(fields: [roundId],references: [id])
+
+}
+model Participant{
+  id String @id @default(uuid())
+  username String 
+  password String? 
+  email String @unique
+  googleId String?
+  profile String? @default("https://static.vecteezy.com/system/resources/thumbnails/020/765/399/small/default-profile-account-unknown-icon-black-silhouette-free-vector.jpg")
+  created_at DateTime @default(now())
+
+  competitionPaticipated ParticipatedCompetition[]
+  
+}
+model ParticipatedCompetition{
+   id String @id @default(uuid())
+   title String
+  type CompetitionType @default(DSA)
+  startTime DateTime
+  endTime DateTime
+   userId String
+   competitionId String 
+
+   user Participant @relation(fields: [userId],references: [id])
+}
+enum Status{
+  PENDING 
+  RUNNING  
+  DONE  
+  FAILED
+}
+model ExecuteCode{
+  id String @id @default(uuid())
+  code String
+  roundId String
+  userId String
+  language String @default("python")
+  executed Boolean @default(false)
+  status Status @default(PENDING)
+  output String?
+}
+model ExecuteCodeIde{
+  id String @id @default(uuid())
+  code String
+  userId String
+  language String @default("python")
+  executed Boolean @default(false)
+  status Status @default(PENDING)
+  output String?
+}
+model EvaluateCode{
+  id String @id @default(uuid())
+  code String
+  roundId String
+  userId String
+  passed Boolean
+  executed Boolean @default(false)
+  output String?
+  attempts Int @default(0)
+  time DateTime? @default(now())
+  language String? @default("python")
+  competitionId String
+}
